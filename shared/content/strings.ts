@@ -88,6 +88,7 @@ export const v2 = {
   otherName: ['Type your own…', 'Введите свой вариант…', 'Գրեք ձեր տարբերակը…'],
   rename: ['Rename', 'Переименовать', 'Վերանվանել'],
   times: ['times', 'раз', 'անգամ'],
+  kg: ['kg', 'кг', 'կգ'],
   cigarettes: ['cigarettes', 'сигарет', 'ծխախոտ'],
   drinks: ['drinks', 'напитков', 'խմիչք'],
   unitHint: ['Unit = what you count each day: minutes, times, pages, cigarettes, cups… Pick ➕ Other to type your own.', 'Единица — то, что вы считаете каждый день: минуты, разы, страницы, сигареты, чашки… Выберите ➕ Другое, чтобы ввести своё.', 'Միավորը այն է, ինչ հաշվում եք ամեն օր՝ րոպե, անգամ, էջ, ծխախոտ, բաժակ… Ընտրեք ➕ Այլ՝ ձերը գրելու համար։'],

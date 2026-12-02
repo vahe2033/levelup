@@ -31,7 +31,7 @@ export type TaskFields = Pick<Task, 'section' | 'name' | 'emoji' | 'kind' | 'uni
   private?: boolean;
   milestone?: string;
 };
-export const unitKeys = ['min', 'hours', 'times', 'reps', 'pages', 'km', 'stepsUnit', 'litres', 'cups', 'cigarettes', 'drinks', 'grams', 'seconds', 'people'] as const;
+export const unitKeys = ['min', 'hours', 'times', 'reps', 'pages', 'km', 'kg', 'stepsUnit', 'litres', 'cups', 'cigarettes', 'drinks', 'grams', 'seconds', 'people'] as const;
 export const customTask = (section: Section = 'other'): TaskFields => ({
   section,
   name: '',

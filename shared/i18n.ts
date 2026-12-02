@@ -68,7 +68,7 @@ export const messages = {
   count: ['Quantity', 'Количество', 'Քանակ'],
   yes: ['Yes / No', 'Да / Нет', 'Այո / Ոչ'],
   limit: ['Limit', 'Лимит', 'Սահմանաչափ'],
-  unit: ['Unit', 'Единица', 'Միավոր'],
+  unit: ['Unit of measure (kg, km, min…)', 'Единица измерения (кг, км, мин…)', 'Չափման միավոր (կգ, կմ, րոպե…)'],
   target: ['Daily target', 'Цель на день', 'Օրական նպատակ'],
   schedule: ['Schedule', 'Расписание', 'Ժամանակացույց'],
   every: ['Every day', 'Каждый день', 'Ամեն օր'],
