@@ -62,7 +62,12 @@ p {
 }
 .stack,.card,.group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+form, label, details, .field > * {
+  min-width: 0;
+  max-width: 100%;
 }
 .card {
   background: var(--surface);
@@ -159,6 +164,65 @@ input:not([type=checkbox]),select,textarea {
   border: 1px solid var(--bg);
   border-radius: 10px;
   background: var(--bg);
+}
+/* iOS WebKit gives date/time inputs an intrinsic width that ignores width:100%. */
+input[type=date],input[type=time] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  max-width: 100%;
+  text-align: start;
+}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value {
+  text-align: start;
+}
+.list-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+.list-row .fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.list-row input:not([type=checkbox]),.list-row select {
+  background: var(--surface);
+}
+.icon-button {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 8px;
+  background: var(--surface);
+}
+.custom-chip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px;
+  align-items: stretch;
+}
+.custom-chip .chip {
+  min-height: 52px;
+}
+.custom-chip .icon-button {
+  min-width: 36px;
+  padding: 6px;
+  background: var(--bg);
+}
+.chip-add {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
 }
 input[type=checkbox],progress {
   accent-color: var(--accent);

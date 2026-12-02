@@ -78,6 +78,54 @@ export function dateInput(value: string, min?: string, max?: string) {
   if (max) node.max = max;
   return node;
 }
+export function iconButton(symbol: string, labelText: string, action: () => void, classes = '') {
+  const b = button(symbol, action, 'icon-button ' + classes);
+  b.setAttribute('aria-label', labelText);
+  b.title = labelText;
+  return b;
+}
+export interface ListRow<T> {
+  node: HTMLElement;
+  read: () => T | null;
+}
+export function listEditor<T>(options: {
+  rows: readonly T[];
+  row: (value: T | null) => ListRow<T>;
+  addLabel: string;
+  removeLabel: string;
+  max?: number;
+}) {
+  const container = el('div', 'list-editor');
+  const list = el('div', 'list-editor');
+  const rows: ListRow<T>[] = [];
+  const add = button('➕ ' + options.addLabel, () => {
+    append(null);
+    rows[rows.length - 1]?.node.querySelector<HTMLInputElement>('input,select')?.focus();
+  });
+  function sync() {
+    add.hidden = rows.length >= (options.max ?? 50);
+  }
+  function append(value: T | null) {
+    const row = options.row(value);
+    const wrapper = el('div', 'list-row', el('div', 'fields', row.node));
+    const entry = { node: wrapper, read: row.read };
+    wrapper.append(iconButton('✕', options.removeLabel, () => {
+      rows.splice(rows.indexOf(entry), 1);
+      wrapper.remove();
+      sync();
+    }, 'danger'));
+    rows.push(entry);
+    list.append(wrapper);
+    sync();
+  }
+  for (const value of options.rows) append(value);
+  container.append(list, add);
+  return {
+    node: container,
+    add: (value: T | null) => append(value),
+    read: () => rows.map(row => row.read()).filter((value): value is T => value !== null)
+  };
+}
 export function dialog(title: string, closeLabel: string, ...children: Node[]) {
   const modal = el('dialog', '', el('div', 'modal stack', heading(title), ...children));
   modal.firstElementChild?.append(button(closeLabel, () => {

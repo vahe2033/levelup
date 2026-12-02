@@ -1,15 +1,21 @@
 import { timelineFacts, type Fact } from './content/timelines';
-import { encouragement } from './content/encouragement';
 import { habit, type Detail, type Task, type Language, type Section } from './core';
 import { t, label, translate } from './i18n';
 import { baseFacts, quotes } from './content/library';
+import { generalLines, motivationLines } from './content/motivation';
 const keys = new Set(timelineFacts.map(fact => fact.key + '/' + fact.day));
 export const facts: Fact[] = [...timelineFacts, ...baseFacts.filter(fact => !keys.has(fact.key + '/' + fact.day))];
-export function dailyQuote(lang: Language, section: Section, day: string) {
-  const lines = [...quotes[section], ...encouragement[section]];
-  return translate(lang, lines[Math.floor(Date.parse(day) / 86400000) % lines.length]);
+function hash(value: string) {
+  let result = 0;
+  for (let i = 0; i < value.length; i++) result = (result * 31 + value.charCodeAt(i)) >>> 0;
+  return result;
 }
-export function motivation(lang: Language, data: Detail, task: Task, day: string) {
+export function dailyQuote(lang: Language, section: Section, day: string, salt = '') {
+  const lines = [...motivationLines[section], ...generalLines, ...quotes[section]];
+  // A prime stride walks the whole list before repeating; the salt spreads tasks apart on the same day.
+  const index = (Math.floor(Date.parse(day) / 86400000) * 37 + hash(salt + section)) % lines.length;
+  return translate(lang, lines[index]);
+}export function motivation(lang: Language, data: Detail, task: Task, day: string) {
   const key = ['running', 'pushups', 'gym', 'homeWorkout', 'pullups', 'squats', 'cycling', 'swimming', 'sports', 'dancing', 'martial'].includes(task.preset ?? '') ? 'workout' : task.preset ?? task.section;
   const versions = data.tasks.filter(x => x.group_id === task.group_id);
   const amount = data.logs.filter(x => x.day <= day && versions.some(v => v.id === x.task_id)).reduce((n, x) => n + x.value, 0);
@@ -32,7 +38,7 @@ export function motivation(lang: Language, data: Detail, task: Task, day: string
   const relevant = facts.filter(f => f.key === key && f.day <= clean).sort((a, b) => a.day - b.day);
   const fact = relevant[relevant.length - 1];
   if (!fact) return {
-    message: dailyQuote(lang, task.section, day),
+    message: dailyQuote(lang, task.section, day, task.group_id),
     source: ''
   };
   const line = translate(lang, fact.text);

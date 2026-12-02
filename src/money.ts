@@ -85,16 +85,27 @@ export function moneyPage(ctx: Context) {
     }),
     recurringAmount = number('', .000001, 1e10),
     monthday = number(5, 1, 31, '1');
-  output.append(card(heading(tr('recurring')), ...recurring.map(row => el('div', 'split', text(row.monthday + ' · ' + row.note + ' · ' + cash(row.amount)), button(tr('remove'), () => {
-    if (confirm(tr('remove') + '?')) change('recurring', {
+  note.placeholder = tr('sourceName');
+  output.append(card(heading('💵 ' + tr('incomeSources')), ...recurring.map(row => {
+    const editNote = input('text', row.note, { required: true, maxLength: 120 }),
+      editAmount = number(toMajor(row.amount), .000001, 1e10),
+      editDay = number(row.monthday, 1, 31, '1');
+    return el('div', 'group', el('div', 'split', el('strong', '', row.note), text(cash(row.amount) + ' · ' + tr('monthday') + ' ' + row.monthday)), details(tr('edit'), form(tr('save'), () => change('recurring', {
       id: row.id,
-      remove: true
-    });
-  }, 'quiet'))), details(tr('add'), form(tr('save'), () => change('recurring', {
+      note: editNote.value,
+      amount: editAmount.valueAsNumber,
+      monthday: editDay.valueAsNumber
+    }), field(tr('name'), editNote), el('div', 'grid', field(tr('amount'), editAmount), field(tr('monthday'), editDay))), button(tr('remove'), () => {
+      if (confirm(tr('remove') + '?')) change('recurring', {
+        id: row.id,
+        remove: true
+      });
+    }, 'danger')));
+  }), details('➕ ' + tr('addIncome'), form(tr('save'), () => change('recurring', {
     note: note.value,
     amount: recurringAmount.valueAsNumber,
     monthday: monthday.valueAsNumber
-  }), field(tr('note'), note), field(tr('amount'), recurringAmount), field(tr('monthday'), monthday)))));
+  }), field(tr('name'), note), el('div', 'grid', field(tr('amount'), recurringAmount), field(tr('monthday'), monthday))))));
   const name = input('text', '', {
       required: true,
       maxLength: 80
@@ -103,6 +114,7 @@ export function moneyPage(ctx: Context) {
   output.append(card(heading(tr('budget') + ' · ' + month), ...budgets.map(row => {
     const spent = tally(monthly.filter(x => x.category === row.name), 'expense');
     const edit = number(toMajor(row.amount), .000001, 1e10);
+    const rename = input('text', row.name, { required: true, maxLength: 80 });
     const bar = el('progress');
     bar.max = row.amount;
     bar.value = spent;
@@ -111,13 +123,16 @@ export function moneyPage(ctx: Context) {
       title: row.name,
       lines: [summary]
     }, report)), bar, text(summary), details(tr('edit'), form(tr('save'), () => change('budget', {
-      name: row.name,
-      amount: edit.valueAsNumber
-    }), field(tr('amount'), edit)), button(tr('remove'), () => change('budget', {
       id: row.id,
-      remove: true
-    }), 'danger')));
-  }), details(tr('add'), form(tr('save'), () => change('budget', {
+      name: rename.value,
+      amount: edit.valueAsNumber
+    }), field(tr('category'), rename), field(tr('amount'), edit)), button(tr('remove'), () => {
+      if (confirm(tr('remove') + '?')) change('budget', {
+        id: row.id,
+        remove: true
+      });
+    }, 'danger')));
+  }), details('➕ ' + tr('addCategory'), form(tr('save'), () => change('budget', {
     name: name.value,
     amount: budgetAmount.valueAsNumber
   }), field(tr('category'), name), field(tr('amount'), budgetAmount)))));
@@ -131,6 +146,9 @@ export function moneyPage(ctx: Context) {
   output.append(card(heading(tr('goals')), ...goals.map(goal => {
     const saved = number(toMajor(goal.saved), 0, 1e10),
       bar = el('progress');
+    const goalLabel = input('text', goal.label, { required: true, maxLength: 100 }),
+      goalTarget = number(toMajor(goal.target), .000001, 1e10),
+      goalDeadline = dateInput(goal.deadline);
     bar.max = goal.target;
     bar.value = goal.saved;
     const summary = cash(goal.saved) + ' / ' + cash(goal.target) + ' · ' + goal.deadline;
@@ -139,14 +157,17 @@ export function moneyPage(ctx: Context) {
       lines: [summary]
     }, report)), bar, text(summary), details(tr('edit'), form(tr('save'), () => change('goal', {
       id: goal.id,
+      label: goalLabel.value,
+      target: goalTarget.valueAsNumber,
+      deadline: goalDeadline.value,
       saved: saved.valueAsNumber
-    }), field(tr('saved'), saved)), button(tr('remove'), () => {
+    }), field(tr('name'), goalLabel), field(tr('saved'), saved), el('div', 'grid', field(tr('target'), goalTarget), field(tr('deadline'), goalDeadline))), button(tr('remove'), () => {
       if (confirm(tr('remove') + '?')) change('goal', {
         id: goal.id,
         remove: true
       });
     }, 'danger')));
-  }), details(tr('add'), form(tr('save'), () => change('goal', {
+  }), details('➕ ' + tr('addGoal'), form(tr('save'), () => change('goal', {
     label: goalName.value,
     target: target.valueAsNumber,
     deadline: deadline.value

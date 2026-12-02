@@ -7,7 +7,7 @@ import type { Context } from '../context';
 import { chartCard, heatmap, series, shareButton, totals } from '../charts';
 import { editableTask } from './plan';
 import { taskEditor } from '../editors';
-import { button, card, dateInput, details, el, field, form, heading, input, number, text } from '../ui';
+import { button, card, dateInput, details, el, field, form, heading, iconButton, input, number, text } from '../ui';
 function noteBox(value = '', limit = 2000) {
   const control = el('textarea');
   control.rows = 3;
@@ -111,13 +111,18 @@ export function taskDetail(ctx: Context, data: Detail, group: string, readonly =
     const deadline = input('date', '');
     screen.append(card(heading(tr('milestones')), text(tr('hoursStudied', {
       n: pretty(hours)
-    })), task.preset === 'languageTask' ? text(tr('words') + ' · ' + logs.reduce((sum, log) => sum + (log.words ?? 0), 0)) : null, task.settings?.currentLevel ? text(task.settings.currentLevel + ' → ' + task.settings.targetLevel) : null, task.settings?.books ? text(task.settings.books) : null, task.settings?.examDate ? text(tr('examDate') + ' · ' + task.settings.examDate) : null, ...milestones.map(item => {
+    })), task.preset === 'languageTask' ? text(tr('words') + ' · ' + logs.reduce((sum, log) => sum + (log.words ?? 0), 0)) : null, task.settings?.currentLevel ? text(task.settings.currentLevel + ' → ' + task.settings.targetLevel) : null, ...(task.settings?.books ?? '').split('\n').filter(Boolean).map(book => text('📖 ' + book)), task.settings?.examDate ? text(tr('examDate') + ' · ' + task.settings.examDate) : null, ...milestones.map(item => {
       const line = (item.achieved ? '✓ ' : '○ ') + item.label + (item.deadline ? ' · ' + item.deadline : '') + (item.achieved ? ' · ' + item.achieved : '');
-      return readonly ? text(line) : button(line, () => change('milestone', {
+      return readonly ? text(line) : el('div', 'list-row', button(line, () => change('milestone', {
         id: item.id,
         achieved: !item.achieved
-      }), 'row');
-    }), readonly ? null : details(tr('add'), form(tr('save'), () => change('milestone', {
+      }), 'row'), iconButton('✕', tr('remove'), () => {
+        if (confirm(tr('remove') + '?')) change('milestone', {
+          id: item.id,
+          remove: true
+        });
+      }, 'danger'));
+    }), readonly ? null : details('➕ ' + tr('add'), form(tr('save'), () => change('milestone', {
       task_group: group,
       label: name.value,
       deadline: deadline.value
@@ -211,7 +216,12 @@ export function workoutScreen(ctx: Context, data: Detail) {
     })), false)), report), card(el('div', 'split', heading(tr('records')), shareButton(lang, {
       title: tr('records'),
       lines: recordLines
-    }, report)), ...recordLines.map(text)), card(heading(tr('history')), ...rows.map(row => details(row.day + ' · ' + row.activity + ' · ' + pretty(row.minutes) + ' ' + tr('min'), ...row.exercises.map(exercise => text(exercise.name + ' · ' + exercise.sets + ' × ' + exercise.reps + ' × ' + pretty(exercise.weight) + ' kg')), ...(row.note ? [text(row.note)] : [])))));
+    }, report)), ...recordLines.map(text)), card(heading(tr('history')), ...rows.map(row => details(row.day + ' · ' + row.activity + ' · ' + pretty(row.minutes) + ' ' + tr('min'), ...row.exercises.map(exercise => text(exercise.name + ' · ' + exercise.sets + ' × ' + exercise.reps + ' × ' + pretty(exercise.weight) + ' kg')), ...(row.note ? [text(row.note)] : []), button(tr('remove'), () => {
+      if (confirm(tr('remove') + '?')) change('workout', {
+        id: row.id,
+        remove: true
+      });
+    }, 'danger')))));
   } else content.append(card(text('🏋️ ' + tr('empty'))));
   return content;
 }

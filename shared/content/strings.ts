@@ -73,5 +73,19 @@ export const v2 = {
   cups: ['cups', 'чашек', 'բաժակ'],
   grams: ['grams', 'г', 'գրամ'],
   seconds: ['seconds', 'сек.', 'վայրկյան'],
-  publicSummary: ['Share summary', 'Поделиться итогами', 'Կիսվել ամփոփմամբ']
+  publicSummary: ['Share summary', 'Поделиться итогами', 'Կիսվել ամփոփմամբ'],
+  incomeSources: ['Income sources', 'Источники дохода', 'Եկամտի աղբյուրներ'],
+  incomeSetup: ['Where does your money come from?', 'Откуда приходят ваши деньги?', 'Որտեղի՞ց է գալիս ձեր եկամուտը։'],
+  incomeHint: ['Add every source: salary, shop, freelance… You can edit them anytime.', 'Добавьте все источники: зарплата, магазин, фриланс… Их можно изменить в любое время.', 'Ավելացրեք բոլոր աղբյուրները՝ աշխատավարձ, խանութ, ֆրիլանս… Ցանկացած պահի կարող եք փոխել։'],
+  addIncome: ['Add income source', 'Добавить источник дохода', 'Ավելացնել եկամտի աղբյուր'],
+  sourceName: ['Source name (e.g. Salary, Shop)', 'Название (например, Зарплата, Магазин)', 'Անվանում (օր.՝ Աշխատավարձ, Խանութ)'],
+  addCategory: ['Add category', 'Добавить категорию', 'Ավելացնել կատեգորիա'],
+  addGoal: ['Add goal', 'Добавить цель', 'Ավելացնել նպատակ'],
+  goalsSetup: ['What are you saving for?', 'На что вы копите?', 'Ինչի՞ համար եք խնայում։'],
+  addBook: ['Add book', 'Добавить книгу', 'Ավելացնել գիրք'],
+  bookTitle: ['Book title', 'Название книги', 'Գրքի անվանում'],
+  books: ['Books', 'Книги', 'Գրքեր'],
+  otherName: ['Type your own…', 'Введите свой вариант…', 'Գրեք ձեր տարբերակը…'],
+  rename: ['Rename', 'Переименовать', 'Վերանվանել'],
+  customHint: ['Tap ➕ to add as many of your own as you need.', 'Нажмите ➕, чтобы добавить сколько угодно своих вариантов.', 'Սեղմեք ➕՝ ձեր սեփական տարբերակներից որքան պետք է ավելացնելու համար։']
 } as const satisfies Record<string, Text>;

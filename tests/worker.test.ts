@@ -179,6 +179,34 @@ test('Worker saves guide choices, preserves bot log notes, gates R2, and protect
   assert.equal(log?.note, 'Examples');
   assert.equal(log?.words, 8);
   assert.equal(log?.value, 10);
+  await write('plan-add', {
+    section: 'money',
+    tasks: [],
+    money: {
+      incomes: [{ note: 'Shop', amount: 300, monthday: 10 }, { note: 'Factory', amount: 700, monthday: 20 }],
+      goals: [{ label: 'Laptop', target: 900, deadline: state.active!.challenge.end }, { label: 'Trip', target: 400, deadline: state.active!.challenge.end }]
+    }
+  });
+  state = await (await send('state')).json<State>();
+  assert.deepEqual(state.money.recurring.map(row => row.note).sort(), ['Factory', 'Salary', 'Shop']);
+  assert.equal(state.active?.goals.length, 3);
+  const shop = state.money.recurring.find(row => row.note === 'Shop')!;
+  await write('recurring', { id: shop.id, note: 'Corner shop', amount: 350, monthday: 11 });
+  const food = state.money.budgets[0];
+  await write('transaction', { kind: 'expense', amount: 5, category: 'Food', note: '', day: state.today });
+  await write('budget', { id: food.id, name: 'Groceries', amount: 60 });
+  const trip = state.active!.goals.find(goal => goal.label === 'Trip')!;
+  await write('goal', { id: trip.id, label: 'Summer trip', target: 450, deadline: trip.deadline, saved: 20 });
+  await write('workout', { id: state.active!.workouts![0].id, remove: true });
+  await write('milestone', { id: state.active!.milestones[0].id, remove: true });
+  state = await (await send('state')).json<State>();
+  const renamed = state.money.recurring.find(row => row.note === 'Corner shop');
+  assert.equal(renamed?.monthday, 11);
+  assert.equal(state.money.budgets[0].name, 'Groceries');
+  assert.ok(state.money.transactions.some(row => row.category === 'Groceries'));
+  assert.equal(state.active?.goals.find(goal => goal.label === 'Summer trip')?.saved, 2000);
+  assert.equal(state.active?.workouts?.length, 0);
+  assert.equal(state.active?.milestones.length, 0);
   assert.equal((await worker.fetch(new Request('https://worker.example/webhook', {
     method: 'POST'
   }), env)).status, 403);

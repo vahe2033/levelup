@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { experience, levelFor, monthlyTransactions, publicDetail, weeklyReport, workoutVolume } from '../shared/activity';
 import { addDay, habit, local, progress, scheduled, score, weekday, type Task } from '../shared/core';
-import { encouragement } from '../shared/content/encouragement';
-import { facts } from '../shared/facts';
+import { generalLines, motivationLines } from '../shared/content/motivation';
+import { dailyQuote, facts } from '../shared/facts';
 import { itemLabels } from '../shared/catalog';
 import { messages, t } from '../shared/i18n';
 import { fixture, fixtureTask, test } from './support';
@@ -265,7 +265,7 @@ test('Every authored i18n row contains text in English, Russian and Armenian wit
     n: 8
   }), '8 days clean');
 });
-test('Every fact has a valid HTTPS citation and encouragement has 40 distinct messages per area', () => {
+test('Every fact has a valid HTTPS citation and motivation has 45+ distinct trilingual lines per area', () => {
   for (const fact of facts) {
     const url = new URL(fact.source);
     assert.equal(url.protocol, 'https:');
@@ -273,5 +273,11 @@ test('Every fact has a valid HTTPS citation and encouragement has 40 distinct me
     assert.equal(fact.text.length, 3);
     assert.ok(fact.text.every(line => line.trim().length > 10));
   }
-  for (const items of Object.values(encouragement)) assert.equal(new Set(items.map(item => item[0])).size, 40);
+  for (const items of [...Object.values(motivationLines), generalLines]) {
+    assert.ok(new Set(items.map(item => item[0])).size >= 45);
+    for (const line of items) assert.ok(line.every(text => text.trim().length > 5), line[0]);
+  }
+  const week = Array.from({ length: 7 }, (_, i) => dailyQuote('hy', 'habits', addDay('2026-03-02', i), 'task-a'));
+  assert.equal(new Set(week).size, 7);
+  assert.notEqual(dailyQuote('en', 'body', '2026-03-02', 'task-a'), dailyQuote('en', 'body', '2026-03-02', 'task-b'));
 });

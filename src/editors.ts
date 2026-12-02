@@ -3,7 +3,7 @@ import type { TaskSettings } from '../shared/activity';
 import { currencies, sections, currencyScale, type Task, type Section, type Language, type Kind } from '../shared/core';
 import { label, t } from '../shared/i18n';
 import { locale } from './platform';
-import { button, check, details, el, field, input, number, select, toggleField } from './ui';
+import { button, check, details, el, field, input, listEditor, number, select, toggleField } from './ui';
 export const sectionEmoji: Record<Section, string> = {
   body: '💪',
   learn: '🧠',
@@ -136,14 +136,22 @@ export function taskEditor(lang: Language, task: TaskFields, currency: string) {
   const options = languageLevels.map(level => [level, level] as const);
   const currentLevel = select(options, settings.currentLevel ?? 'A0');
   const targetLevel = select(options, settings.targetLevel ?? 'A2');
-  const books = el('textarea');
-  books.value = settings.books ?? '';
-  books.maxLength = 2000;
+  const books = listEditor<string>({
+    rows: (settings.books ?? '').split('\n').map(title => title.trim()).filter(Boolean),
+    addLabel: t(lang, 'addBook'),
+    removeLabel: t(lang, 'remove'),
+    max: 40,
+    row: value => {
+      const title = input('text', value ?? '', { maxLength: 120, required: true });
+      title.placeholder = t(lang, 'bookTitle');
+      return { node: title, read: () => title.value.trim() || null };
+    }
+  });
   const exam = input('date', settings.examDate ?? '');
   const milestone = input('text', task.milestone ?? '', {
     maxLength: 160
   });
-  const node = el('div', 'stack', languageList, nameField, el('div', 'grid', field(t(lang, 'emoji'), emoji), field(t(lang, 'kind'), kind)), timeField, unitField, targetField, field(t(lang, 'reminder'), reminder), details(t(lang, 'schedule'), toggleField(t(lang, 'every'), everyday), week), toggleField('🔒 ' + t(lang, 'privateTask'), privacy), ...(task.section === 'habits' ? [field(t(lang, 'baseline'), baseline), field(t(lang, 'usagePeriod'), period), field(t(lang, 'costPerUnit'), costPerUnit), field(t(lang, 'minutesPerUnit'), minutesPerUnit), field(t(lang, 'why'), why), ...(settings.baseline === undefined && task.habit_cost ? [field(t(lang, 'perDayCost'), cost), field(t(lang, 'perDayTime'), minutes)] : [])] : []), ...(isLanguage ? [field(t(lang, 'currentLevel'), currentLevel), field(t(lang, 'targetLevel'), targetLevel)] : []), ...(task.preset === 'reading' ? [field(t(lang, 'bookList'), books)] : []), ...(task.preset === 'exam' ? [field(t(lang, 'examDate'), exam)] : []), ...(task.section === 'learn' ? [field(t(lang, 'milestone'), milestone)] : []));
+  const node = el('div', 'stack', languageList, nameField, el('div', 'grid', field(t(lang, 'emoji'), emoji), field(t(lang, 'kind'), kind)), timeField, unitField, targetField, field(t(lang, 'reminder'), reminder), details(t(lang, 'schedule'), toggleField(t(lang, 'every'), everyday), week), toggleField('🔒 ' + t(lang, 'privateTask'), privacy), ...(task.section === 'habits' ? [field(t(lang, 'baseline'), baseline), field(t(lang, 'usagePeriod'), period), field(t(lang, 'costPerUnit'), costPerUnit), field(t(lang, 'minutesPerUnit'), minutesPerUnit), field(t(lang, 'why'), why), ...(settings.baseline === undefined && task.habit_cost ? [field(t(lang, 'perDayCost'), cost), field(t(lang, 'perDayTime'), minutes)] : [])] : []), ...(isLanguage ? [field(t(lang, 'currentLevel'), currentLevel), field(t(lang, 'targetLevel'), targetLevel)] : []), ...(task.preset === 'reading' ? [el('div', 'stack', el('span', 'muted', '📚 ' + t(lang, 'books')), books.node)] : []), ...(task.preset === 'exam' ? [field(t(lang, 'examDate'), exam)] : []), ...(task.section === 'learn' ? [field(t(lang, 'milestone'), milestone)] : []));
   function readSettings(): TaskSettings {
     if (task.section === 'habits') return {
       baseline: baseline.valueAsNumber,
@@ -157,7 +165,7 @@ export function taskEditor(lang: Language, task: TaskFields, currency: string) {
       targetLevel: targetLevel.value
     };
     if (task.preset === 'reading') return {
-      books: books.value
+      books: books.read().join('\n').slice(0, 2000)
     };
     if (task.preset === 'exam') return {
       examDate: exam.value

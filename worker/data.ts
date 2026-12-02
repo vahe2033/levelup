@@ -297,6 +297,13 @@ function initialMoney(env: Env, uid: number, challenge: string, currency: string
   if (setup.income !== undefined && setup.income !== 0) {
     queries.push(statement(env, 'INSERT INTO recurring VALUES(?,?,?,?,?,?)', id(), uid, positive(setup.income), str(setup.incomeNote, 120), num(setup.monthday, 1, 31, true), today.slice(0, 7)));
   }
+  if (setup.incomes !== undefined) {
+    if (!Array.isArray(setup.incomes) || setup.incomes.length > 20) throw new Problem();
+    for (const item of setup.incomes) {
+      const source = object(item);
+      queries.push(statement(env, 'INSERT INTO recurring VALUES(?,?,?,?,?,?)', id(), uid, positive(source.amount), str(source.note, 120), num(source.monthday, 1, 31, true), today.slice(0, 7)));
+    }
+  }
   if (setup.budgets !== undefined) {
     if (!Array.isArray(setup.budgets) || setup.budgets.length > 20) throw new Problem();
     for (const item of setup.budgets) {
@@ -304,8 +311,10 @@ function initialMoney(env: Env, uid: number, challenge: string, currency: string
       queries.push(statement(env, 'INSERT INTO budgets VALUES(?,?,?,?) ON CONFLICT(user_id,name) DO UPDATE SET amount=excluded.amount', id(), uid, str(budget.name, 80), positive(budget.amount)));
     }
   }
-  if (setup.goal) {
-    const goal = object(setup.goal);
+  const goals = setup.goals !== undefined ? setup.goals : setup.goal ? [setup.goal] : [];
+  if (!Array.isArray(goals) || goals.length > 10) throw new Problem();
+  for (const item of goals) {
+    const goal = object(item);
     queries.push(statement(env, 'INSERT INTO goals VALUES(?,?,?,?,?,?,?)', id(), uid, challenge, str(goal.label, 100), positive(goal.target), 0, date(goal.deadline)));
   }
   queries.push(accrueStatement(env, today, {
@@ -435,6 +444,10 @@ export async function mutation(env: Env, u: User, today: string, path: string, x
   }
   if (path === 'workout') {
     if (!c.sections.includes('body')) throw new Problem(403);
+    if (x.remove === true) {
+      await run(env, 'DELETE FROM workouts WHERE id=? AND challenge_id=?', key(), c.id);
+      return;
+    }
     const day = date(x.day);
     if (day < c.start || day > today || day > c.end) throw new Problem();
     await run(env, 'INSERT INTO workouts VALUES(?,?,?,?,?,?,?)', id(), c.id, day, str(x.activity, 100), num(x.minutes, 1, 1440), JSON.stringify(exerciseRows(x.exercises)), str(x.note ?? '', 2000, 0));
@@ -450,7 +463,12 @@ export async function mutation(env: Env, u: User, today: string, path: string, x
   }
   if (path === 'milestone') {
     if (!c.sections.includes('learn')) throw new Problem(403);
-    if (x.id) await run(env, 'UPDATE milestones SET achieved=? WHERE id=? AND challenge_id=?', x.achieved === true ? today : null, key(), c.id);else {
+    if (x.id && x.remove === true) {
+      await env.DB.batch([
+        statement(env, 'DELETE FROM milestone_details WHERE milestone_id IN (SELECT id FROM milestones WHERE id=? AND challenge_id=?)', key(), c.id),
+        statement(env, 'DELETE FROM milestones WHERE id=? AND challenge_id=?', key(), c.id)
+      ]);
+    } else if (x.id) await run(env, 'UPDATE milestones SET achieved=? WHERE id=? AND challenge_id=?', x.achieved === true ? today : null, key(), c.id);else {
       const group = x.task_group ? str(x.task_group, 100) : null;
       if (group && !(await one(env, "SELECT id FROM tasks WHERE challenge_id=? AND group_id=? AND section='learn'", c.id, group))) throw new Problem(404);
       await env.DB.batch(insertMilestone(env, c.id, str(x.label, 160), group, x.deadline ? date(x.deadline) : null));
@@ -474,17 +492,31 @@ export async function mutation(env: Env, u: User, today: string, path: string, x
       if (x.id) await run(env, 'UPDATE transactions SET kind=?,amount=?,category=?,note=?,day=? WHERE id=? AND user_id=? AND deleted=0', ...data, key(), uid);else await run(env, 'INSERT INTO transactions(id,user_id,kind,amount,category,note,day) VALUES(?,?,?,?,?,?,?)', id(), uid, ...data);
     }
   } else if (path === 'budget') {
-    if (x.remove === true) await run(env, 'DELETE FROM budgets WHERE id=? AND user_id=?', key(), uid);else await run(env, `INSERT INTO budgets VALUES(?,?,?,?) ON CONFLICT(user_id,name) DO UPDATE SET amount=excluded.amount`, id(), uid, str(x.name, 80), positive(x.amount));
+    if (x.remove === true) await run(env, 'DELETE FROM budgets WHERE id=? AND user_id=?', key(), uid);
+    else if (x.id) {
+      const name = str(x.name, 80);
+      if (await one(env, 'SELECT id FROM budgets WHERE user_id=? AND name=? AND id<>?', uid, name, key())) throw new Problem(409);
+      await env.DB.batch([
+        statement(env, 'UPDATE transactions SET category=? WHERE user_id=? AND category=(SELECT name FROM budgets WHERE id=? AND user_id=?)', name, uid, key(), uid),
+        statement(env, 'UPDATE budgets SET name=?,amount=? WHERE id=? AND user_id=?', name, positive(x.amount), key(), uid)
+      ]);
+    } else await run(env, `INSERT INTO budgets VALUES(?,?,?,?) ON CONFLICT(user_id,name) DO UPDATE SET amount=excluded.amount`, id(), uid, str(x.name, 80), positive(x.amount));
   } else if (path === 'recurring') {
     if (x.remove === true) {
       await accrue(env, uid, today);
       await run(env, 'DELETE FROM recurring WHERE id=? AND user_id=?', key(), uid);
+    } else if (x.id) {
+      await accrue(env, uid, today);
+      await run(env, 'UPDATE recurring SET amount=?,note=?,monthday=? WHERE id=? AND user_id=?', positive(x.amount), str(x.note, 120), num(x.monthday, 1, 31, true), key(), uid);
     } else {
       await run(env, 'INSERT INTO recurring VALUES(?,?,?,?,?,?)', id(), uid, positive(x.amount), str(x.note, 120), num(x.monthday, 1, 31, true), today.slice(0, 7));
       await accrue(env, uid, today);
     }
   } else if (path === 'goal') {
-    if (x.remove === true) await run(env, 'DELETE FROM goals WHERE id=? AND challenge_id=? AND user_id=?', key(), c.id, uid);else if (x.id) await run(env, 'UPDATE goals SET saved=? WHERE id=? AND challenge_id=? AND user_id=?', money(x.saved, u.currency), key(), c.id, uid);else await run(env, 'INSERT INTO goals VALUES(?,?,?,?,?,?,?)', id(), uid, c.id, str(x.label, 100), positive(x.target), 0, date(x.deadline));
+    if (x.remove === true) await run(env, 'DELETE FROM goals WHERE id=? AND challenge_id=? AND user_id=?', key(), c.id, uid);
+    else if (x.id && x.label !== undefined) await run(env, 'UPDATE goals SET label=?,target=?,deadline=?,saved=? WHERE id=? AND challenge_id=? AND user_id=?', str(x.label, 100), positive(x.target), date(x.deadline), money(x.saved, u.currency), key(), c.id, uid);
+    else if (x.id) await run(env, 'UPDATE goals SET saved=? WHERE id=? AND challenge_id=? AND user_id=?', money(x.saved, u.currency), key(), c.id, uid);
+    else await run(env, 'INSERT INTO goals VALUES(?,?,?,?,?,?,?)', id(), uid, c.id, str(x.label, 100), positive(x.target), 0, date(x.deadline));
   } else throw new Problem(404);
 }
 export async function ownedChallenge(env: Env, uid: number, key: string) {

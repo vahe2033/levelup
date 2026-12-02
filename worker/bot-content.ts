@@ -10,7 +10,7 @@ export function botTaskName(task: Task, user: User) {
   return visibleTask(task, user) ? task.emoji + ' ' + label(user.language, task.name) : '🔒 ' + t(user.language, 'privateTask');
 }
 export function botMotivation(data: Detail, user: User, day: string, task?: Task) {
-  if (task && !visibleTask(task, user)) return dailyQuote(user.language, 'other', day);
+  if (task && !visibleTask(task, user)) return dailyQuote(user.language, 'other', day, task.id);
   const visible = user.private_bot ? data : publicDetail(data);
   const line = task ? motivation(user.language, visible, task, day) : dailyMotivation(user.language, visible, day, user.currency);
   return line.message + (line.source ? '\n' + line.source : '');

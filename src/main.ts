@@ -307,9 +307,11 @@ function render(top = true) {
     if (!wizard) setup();
     const screen = wizard!.render();
     frame.append(screen);
-    if (wizard!.canBack || reset || planArea) frame.append(button(tr(wizard!.canBack ? 'back' : 'cancel'), back, 'quiet'));
+    if (!backButton && (wizard!.canBack || reset || planArea)) frame.append(button(tr(wizard!.canBack ? 'back' : 'cancel'), back, 'quiet'));
     if (nativeMain) {
-      nativeMain.setText(screen.querySelector('button[type=submit]')?.textContent ?? tr('next'));
+      const submit = screen.querySelector<HTMLButtonElement>('button[type=submit]');
+      nativeMain.setText(submit?.textContent ?? tr('next'));
+      if (submit) submit.hidden = true;
       nativeMain.show();
     }
     return;
