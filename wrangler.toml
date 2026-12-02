@@ -1,0 +1,21 @@
+name = "levelup"
+main = "worker/index.ts"
+compatibility_date = "2025-06-01"
+
+[vars]
+APP_URL = "https://vahe2033.github.io/levelup/"
+BOT_USERNAME = "LevelUp180Bot"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "levelup"
+database_id = "8c4da884-bdbb-4a0b-b40c-01157a6c68b3"
+migrations_dir = "migrations"
+
+# R2 disabled until a payment method is added in Cloudflare; uncomment to enable photos and share cards.
+# [[r2_buckets]]
+# binding = "MEDIA"
+# bucket_name = "levelup-media"
+
+[triggers]
+crons = ["* * * * *"]
