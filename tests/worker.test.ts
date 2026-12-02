@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { addDay, type State } from '../shared/core';
+import { addDay, currencyScale, type State } from '../shared/core';
 import { telegramAuth } from '../worker/auth';
 import { accrue, all, record, run } from '../worker/data';
 import { botMotivation, botTaskName } from '../worker/bot-content';
@@ -207,6 +207,31 @@ test('Worker saves guide choices, preserves bot log notes, gates R2, and protect
   assert.equal(state.active?.goals.find(goal => goal.label === 'Summer trip')?.saved, 2000);
   assert.equal(state.active?.workouts?.length, 0);
   assert.equal(state.active?.milestones.length, 0);
+  await write('milestone', { label: 'Finish A1', deadline: state.active!.challenge.end });
+  state = await (await send('state')).json<State>();
+  await write('milestone', { id: state.active!.milestones[0].id, label: 'Finish A2', deadline: state.today });
+  state = await (await send('state')).json<State>();
+  assert.equal(state.active?.milestones[0].label, 'Finish A2');
+  assert.equal(state.active?.milestones[0].deadline, state.today);
+  const customHabit = { ...fixtureTask, section: 'habits', preset: null, name: 'Nail biting at work', emoji: '✨', kind: 'yes', unit: '', target: 1 };
+  await write('plan-add', { section: 'habits', tasks: [customHabit, { ...customHabit, name: 'Energy drinks', kind: 'limit', unit: 'cans', target: 1 }] });
+  state = await (await send('state')).json<State>();
+  assert.ok(state.active?.tasks.some(task => task.name === 'Energy drinks' && task.unit === 'cans'));
+  const before = state.user.balance;
+  const factor = currencyScale('AMD') / currencyScale(state.user.currency);
+  await write('challenge', {
+    start: state.today,
+    days: 30,
+    sections: ['money'],
+    language: 'en',
+    currency: 'AMD',
+    tasks: [],
+    restart: true,
+    setup: { money: { incomes: [{ note: 'Salary', amount: 1000, monthday: 1 }] } }
+  });
+  state = await (await send('state')).json<State>();
+  assert.equal(state.user.currency, 'AMD');
+  assert.equal(state.user.balance, Math.round(before * factor));
   assert.equal((await worker.fetch(new Request('https://worker.example/webhook', {
     method: 'POST'
   }), env)).status, 403);

@@ -31,12 +31,13 @@ export type TaskFields = Pick<Task, 'section' | 'name' | 'emoji' | 'kind' | 'uni
   private?: boolean;
   milestone?: string;
 };
+export const unitKeys = ['min', 'hours', 'times', 'reps', 'pages', 'km', 'stepsUnit', 'litres', 'cups', 'cigarettes', 'drinks', 'grams', 'seconds', 'people'] as const;
 export const customTask = (section: Section = 'other'): TaskFields => ({
   section,
   name: '',
   emoji: '✨',
-  kind: 'count',
-  unit: '',
+  kind: section === 'habits' ? 'yes' : 'count',
+  unit: section === 'habits' ? '' : 'times',
   target: 1,
   weekdays: 127,
   reminder: null,
@@ -59,7 +60,7 @@ export function taskEditor(lang: Language, task: TaskFields, currency: string) {
       type: 'language'
     }) : null;
     const current = languageCodes.find(code => display?.of(code) === name.value);
-    name.placeholder = '';
+    name.placeholder = t(lang, 'otherName');
     const grid = el('div', 'chip-grid');
     const buttons: HTMLButtonElement[] = [];
     function activate(active: HTMLButtonElement) {
@@ -69,6 +70,8 @@ export function taskEditor(lang: Language, task: TaskFields, currency: string) {
       const title = display?.of(code) ?? code.toUpperCase();
       const chip = button(title, () => {
         name.value = title;
+        nameField.hidden = true;
+        name.classList.remove('invalid');
         activate(chip);
       }, 'chip');
       chip.setAttribute('aria-pressed', String(code === current));
@@ -76,38 +79,45 @@ export function taskEditor(lang: Language, task: TaskFields, currency: string) {
       grid.append(chip);
     }
     const custom = button('➕ ' + t(lang, 'other'), () => {
-      name.value = '';
+      if (current !== undefined || nameField.hidden) name.value = '';
+      nameField.hidden = false;
       activate(custom);
       name.focus();
     }, 'chip');
+    custom.setAttribute('aria-pressed', String(!current && !!name.value));
     buttons.push(custom);
     grid.append(custom);
-    languageList = details(t(lang, 'targetLanguage'), grid);
+    nameField.hidden = !!current;
+    languageList = el('div', 'stack', el('strong', '', '🌍 ' + t(lang, 'targetLanguage')), grid);
   }
   const emoji = input('text', task.emoji, {
     maxLength: 24
   });
   const kinds = task.section === 'habits' ? ['yes', 'limit'] as const : ['time', 'count', 'yes', 'limit'] as const;
-  const kind = select(kinds.map(k => [k, t(lang, task.section === 'habits' ? k === 'yes' ? 'quitCompletely' : 'reduce' : k)]), task.kind);
-  const originalUnit = label(lang, task.unit);
-  const unit = input('text', originalUnit || (task.section === 'habits' ? t(lang, 'min') : ''), {
-    required: true,
-    maxLength: 40
-  });
+  const initialKind = (kinds as readonly Kind[]).includes(task.kind) ? task.kind : kinds[0];
+  const kind = select(kinds.map(k => [k, t(lang, task.section === 'habits' ? k === 'yes' ? 'quitCompletely' : 'reduce' : k)]), initialKind);
+  const known = (unitKeys as readonly string[]).includes(task.unit);
+  const unitChoice = select([...unitKeys.map(key => [key, t(lang, key)] as const), ['custom', '➕ ' + t(lang, 'other')] as const], known ? task.unit : task.unit ? 'custom' : 'times');
+  const customUnit = input('text', known ? '' : label(lang, task.unit), { maxLength: 40 });
+  customUnit.placeholder = t(lang, 'otherName');
+  const customUnitField = field(t(lang, 'unit') + ' · ' + t(lang, 'other'), customUnit);
   const timeUnit = select([['min', t(lang, 'min')], ['hours', t(lang, 'hours')]], task.unit === 'hours' ? 'hours' : 'min');
   const target = number(task.target, .000001);
   const reminder = input('time', task.reminder ?? '');
   const timeField = field(t(lang, 'unit'), timeUnit),
-    unitField = field(t(lang, 'unit'), unit),
-    targetField = field(t(lang, 'target'), target);
+    unitField = el('div', 'stack', field(t(lang, 'unit'), unitChoice), el('p', 'muted', t(lang, 'unitHint'))),
+    targetField = field(t(lang, initialKind === 'limit' ? 'dailyLimit' : 'target'), target);
   function kindSync() {
     timeField.hidden = kind.value !== 'time';
     unitField.hidden = kind.value === 'time' || kind.value === 'yes';
+    customUnitField.hidden = unitField.hidden || unitChoice.value !== 'custom';
+    customUnit.required = !customUnitField.hidden;
     targetField.hidden = kind.value === 'yes';
-    unit.disabled = unitField.hidden;
+    targetField.firstElementChild!.textContent = t(lang, kind.value === 'limit' ? 'dailyLimit' : 'target');
     target.disabled = targetField.hidden;
   }
   kind.onchange = kindSync;
+  unitChoice.onchange = kindSync;
   kindSync();
   const everyday = check(task.weekdays === 127);
   const weekday = new Intl.DateTimeFormat(locale(lang), {
@@ -140,7 +150,7 @@ export function taskEditor(lang: Language, task: TaskFields, currency: string) {
     rows: (settings.books ?? '').split('\n').map(title => title.trim()).filter(Boolean),
     addLabel: t(lang, 'addBook'),
     removeLabel: t(lang, 'remove'),
-    max: 40,
+    max: 300,
     row: value => {
       const title = input('text', value ?? '', { maxLength: 120, required: true });
       title.placeholder = t(lang, 'bookTitle');
@@ -151,7 +161,7 @@ export function taskEditor(lang: Language, task: TaskFields, currency: string) {
   const milestone = input('text', task.milestone ?? '', {
     maxLength: 160
   });
-  const node = el('div', 'stack', languageList, nameField, el('div', 'grid', field(t(lang, 'emoji'), emoji), field(t(lang, 'kind'), kind)), timeField, unitField, targetField, field(t(lang, 'reminder'), reminder), details(t(lang, 'schedule'), toggleField(t(lang, 'every'), everyday), week), toggleField('🔒 ' + t(lang, 'privateTask'), privacy), ...(task.section === 'habits' ? [field(t(lang, 'baseline'), baseline), field(t(lang, 'usagePeriod'), period), field(t(lang, 'costPerUnit'), costPerUnit), field(t(lang, 'minutesPerUnit'), minutesPerUnit), field(t(lang, 'why'), why), ...(settings.baseline === undefined && task.habit_cost ? [field(t(lang, 'perDayCost'), cost), field(t(lang, 'perDayTime'), minutes)] : [])] : []), ...(isLanguage ? [field(t(lang, 'currentLevel'), currentLevel), field(t(lang, 'targetLevel'), targetLevel)] : []), ...(task.preset === 'reading' ? [el('div', 'stack', el('span', 'muted', '📚 ' + t(lang, 'books')), books.node)] : []), ...(task.preset === 'exam' ? [field(t(lang, 'examDate'), exam)] : []), ...(task.section === 'learn' ? [field(t(lang, 'milestone'), milestone)] : []));
+  const node = el('div', 'stack', languageList, nameField, el('div', 'grid', field(t(lang, 'emoji'), emoji), field(t(lang, 'kind'), kind)), timeField, unitField, customUnitField, targetField, field(t(lang, 'reminder'), reminder), details(t(lang, 'schedule'), toggleField(t(lang, 'every'), everyday), week), toggleField('🔒 ' + t(lang, 'privateTask'), privacy), ...(task.section === 'habits' ? [el('p', 'muted', '💰 ' + t(lang, 'habitSavingsHint')), field(t(lang, 'baseline'), baseline), field(t(lang, 'usagePeriod'), period), field(t(lang, 'costPerUnit'), costPerUnit), field(t(lang, 'minutesPerUnit'), minutesPerUnit), field(t(lang, 'why'), why), ...(settings.baseline === undefined && task.habit_cost ? [field(t(lang, 'perDayCost'), cost), field(t(lang, 'perDayTime'), minutes)] : [])] : []), ...(isLanguage ? [field(t(lang, 'currentLevel'), currentLevel), field(t(lang, 'targetLevel'), targetLevel)] : []), ...(task.preset === 'reading' ? [el('div', 'stack', el('span', 'muted', '📚 ' + t(lang, 'books')), books.node)] : []), ...(task.preset === 'exam' ? [field(t(lang, 'examDate'), exam)] : []), ...(task.section === 'learn' ? [field(t(lang, 'milestone'), milestone)] : []));
   function readSettings(): TaskSettings {
     if (task.section === 'habits') return {
       baseline: baseline.valueAsNumber,
@@ -165,7 +175,7 @@ export function taskEditor(lang: Language, task: TaskFields, currency: string) {
       targetLevel: targetLevel.value
     };
     if (task.preset === 'reading') return {
-      books: books.read().join('\n').slice(0, 2000)
+      books: books.read().join('\n').slice(0, 12000)
     };
     if (task.preset === 'exam') return {
       examDate: exam.value
@@ -182,7 +192,7 @@ export function taskEditor(lang: Language, task: TaskFields, currency: string) {
       name: name.value.trim() || task.preset || '',
       emoji: emoji.value,
       kind: kind.value as Kind,
-      unit: kind.value === 'time' ? timeUnit.value : kind.value === 'yes' ? '' : unit.value === originalUnit ? task.unit : unit.value,
+      unit: kind.value === 'time' ? timeUnit.value : kind.value === 'yes' ? '' : unitChoice.value === 'custom' ? customUnit.value.trim() : unitChoice.value,
       target: kind.value === 'yes' ? 1 : target.valueAsNumber,
       weekdays: everyday.checked ? 127 : days.reduce((mask, day, i) => mask | (day.checked ? 1 << i : 0), 0),
       reminder: reminder.value || null,

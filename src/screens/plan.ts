@@ -178,6 +178,17 @@ function pickList(lang: Language, items: readonly ChipItem<string>[], selected: 
     customs: () => customs.map(item => ({ ...item }))
   };
 }
+/** Mirrors the worker's task validation so problems surface on the device, next to the task. */
+export function taskProblem(task: TaskFields) {
+  const kinds = task.section === 'habits' ? ['yes', 'limit'] : ['time', 'count', 'yes', 'limit'];
+  if (!task.name.trim() || task.name.length > 100) return true;
+  if (!kinds.includes(task.kind)) return true;
+  if (task.kind === 'time' && task.unit !== 'min' && task.unit !== 'hours') return true;
+  if ((task.kind === 'count' || task.kind === 'limit') && !task.unit.trim()) return true;
+  if (task.kind !== 'yes' && !(task.target > 0)) return true;
+  if (!task.weekdays) return true;
+  return !!task.reminder && !/^([01]\d|2[0-3]):[0-5]\d$/.test(task.reminder);
+}
 function optionalNumber(value: number | undefined, min = 0, max = 1e10) {
   const control = number(value ?? '', min, max);
   control.required = false;
@@ -201,6 +212,7 @@ export class PlanWizard {
   private tasks = new Map<string, TaskFields>();
   private studyCategories: string[] = [];
   private defaultReminder = '';
+  private returnToSummary = false;
   private readonly initial: State;
   private readonly hooks: PlanHooks;
   constructor(state: State, hooks: PlanHooks, private readonly editArea?: Section) {
@@ -367,6 +379,28 @@ export class PlanWizard {
     add('summary', this.editArea ? tr('myPlan') : t(draft.lang, 'summaryPlan', { n: draft.days }), this.summary());
     return steps;
   }
+  /** Selected items that still lack a valid task, with the wizard step that fixes each one. */
+  private problems() {
+    const result: { section: Section; key: string; title: string }[] = [];
+    for (const section of ordered.filter(area => this.draft.sections.includes(area))) {
+      for (const key of this.selections.get(section) ?? []) {
+        const task = this.tasks.get(section + '|' + key);
+        if (task && !taskProblem(task)) continue;
+        const preset = catalog[section].find(row => row[0] === key);
+        const custom = this.customItems.get(section)?.find(item => item.id === key);
+        if (!preset && !custom) continue;
+        result.push({ section, key, title: preset ? preset[1] + ' ' + translate(this.draft.lang, preset[2]) : '✨ ' + custom!.label });
+      }
+    }
+    return result;
+  }
+  private jump(stepId: string) {
+    const index = this.makeSteps().findIndex(step => step.id === stepId);
+    if (index < 0) return;
+    this.position = index;
+    this.returnToSummary = !stepId.endsWith('-catalog') && stepId !== 'areas' && stepId !== 'study-groups';
+    this.hooks.render();
+  }
   private learnItems() {
     return studyGroups
       .filter(([key]) => this.studyCategories.includes(key))
@@ -374,14 +408,27 @@ export class PlanWizard {
   }
   private summary() {
     const { draft } = this;
+    const tr = (key: Key) => t(draft.lang, key);
     const money = draft.setup.money;
-    return el('div', 'stack', text(draft.start), ...draft.sections.map(section => {
-      const lines = draft.tasks.filter(task => task.section === section).map(task => text(task.emoji + ' ' + label(draft.lang, task.name)));
-      if (section === 'money' && money) {
-        for (const source of money.incomes ?? []) lines.push(text('💵 ' + source.note + ' · ' + source.amount));
-        for (const budget of money.budgets ?? []) lines.push(text('💳 ' + budget.name + ' · ' + budget.amount));
-        for (const goal of money.goals ?? []) lines.push(text('🎯 ' + goal.label + ' · ' + goal.target));
+    const problems = this.problems();
+    const item = (line: string, stepId: string, broken = false) =>
+      button((broken ? '⚠️ ' : '') + line + (broken ? ' — ' + tr('fixThis') : ''), () => this.jump(stepId), 'row' + (broken ? ' problem' : ''));
+    const general = this.editArea ? [] : [item('📅 ' + draft.start + ' · ' + draft.days, 'length')];
+    return el('div', 'stack', text(tr('tapToEdit')), ...general, ...draft.sections.map(section => {
+      const lines: HTMLElement[] = [];
+      for (const key of this.selections.get(section) ?? []) {
+        const task = this.tasks.get(section + '|' + key);
+        const problem = problems.find(entry => entry.section === section && entry.key === key);
+        if (problem) lines.push(item(problem.title, section + '-' + key, true));
+        else if (task) lines.push(item(task.emoji + ' ' + label(draft.lang, task.name), section + '-' + key));
       }
+      if (section === 'body' && draft.setup.body?.goal) lines.unshift(item('🎯 ' + (Object.hasOwn(bodyGoals, draft.setup.body.goal) ? translate(draft.lang, bodyGoals[draft.setup.body.goal as keyof typeof bodyGoals]) : draft.setup.body.goal), 'body-goal'));
+      if (section === 'money' && money) {
+        for (const source of money.incomes ?? []) lines.push(item('💵 ' + source.note + ' · ' + source.amount, 'income'));
+        for (const budget of money.budgets ?? []) lines.push(item('💳 ' + budget.name + ' · ' + budget.amount, 'budgets'));
+        for (const goal of money.goals ?? []) lines.push(item('🎯 ' + goal.label + ' · ' + goal.target, 'goal'));
+      }
+      lines.push(button('➕ ' + tr('add'), () => this.jump(section + '-catalog'), 'quiet'));
       return card(heading(sectionEmoji[section] + ' ' + areaName(draft.lang, section)), ...lines);
     }));
   }
@@ -416,8 +463,17 @@ export class PlanWizard {
     const weight = optionalNumber(plan.startWeight, 1, 700),
       goal = optionalNumber(plan.goalWeight, 1, 700),
       height = optionalNumber(plan.height, 1, 300);
-    const units = (['waist', 'chest', 'arms'] as const).map(key => ({ value: key, label: tr(key), emoji: '📏' }));
-    const metrics = chips(units, units.filter(item => plan.measurements?.includes(item.value)).map(item => item.value));
+    const units = (['waist', 'chest', 'arms'] as const).map(key => ({ value: key as string, label: tr(key), emoji: '📏' }));
+    const knownMetric = (name: string) => units.some(item => item.value === name);
+    const ownMetrics = (plan.measurements ?? []).filter(name => !knownMetric(name)).map((name, index) => ({ id: 'custom:m' + index, label: name }));
+    const picked = pickList(draft.lang, units, [...(plan.measurements ?? []).filter(knownMetric), ...ownMetrics.map(item => item.id)], ownMetrics);
+    const metrics = {
+      grid: picked.node,
+      read: () => {
+        const labels = new Map(picked.customs().map(item => [item.id, item.label]));
+        return picked.read().map(value => labels.get(value) ?? value);
+      }
+    };
     add('metrics', tr('measurement') + ' · ' + tr('optional'), el('div', 'stack', field(tr('startWeight'), weight), field(tr('goalWeight'), goal), field(tr('height'), height), metrics.grid), () => {
       draft.setup.body = {
         ...plan,
@@ -433,7 +489,7 @@ export class PlanWizard {
     const tr = (key: Key) => t(draft.lang, key);
     const wallet = (draft.setup.money ??= {});
     const currency = currencyPicker(draft.lang, draft.currency);
-    currency.disabled = !!this.initial.active;
+    currency.disabled = !!this.editArea;
     add('currency', tr('currency'), field(tr('currency'), currency), () => {
       draft.currency = currency.value;
     });
@@ -445,7 +501,7 @@ export class PlanWizard {
       rows: wallet.incomes ?? [{ note: '', amount: NaN, monthday: 5 }],
       addLabel: tr('addIncome'),
       removeLabel: tr('remove'),
-      max: 20,
+      max: 50,
       row: value => {
         const note = input('text', value?.note ?? '', { maxLength: 120 });
         note.placeholder = tr('sourceName');
@@ -465,7 +521,7 @@ export class PlanWizard {
       rows: wallet.budgets ?? [],
       addLabel: tr('addCategory'),
       removeLabel: tr('remove'),
-      max: 20,
+      max: 50,
       row: value => {
         const name = input('text', value?.name ?? '', { maxLength: 80, required: true });
         name.placeholder = tr('otherName');
@@ -489,7 +545,7 @@ export class PlanWizard {
       rows: wallet.goals ?? [],
       addLabel: tr('addGoal'),
       removeLabel: tr('remove'),
-      max: 10,
+      max: 30,
       row: value => {
         const name = input('text', value?.label ?? '', { maxLength: 100, required: true });
         const target = number(value?.target ?? '', 0.000001);
@@ -520,10 +576,19 @@ export class PlanWizard {
       }
       if (final) {
         this.syncTasks();
+        if (this.problems().length) {
+          this.hooks.invalid();
+          this.hooks.render();
+          return;
+        }
         this.hooks.finish({
           ...this.draft,
           tasks: this.draft.tasks.map(task => ({ ...task, reminder: task.reminder || this.defaultReminder || null }))
         });
+      } else if (this.returnToSummary) {
+        this.returnToSummary = false;
+        this.position = this.makeSteps().length - 1;
+        this.hooks.render();
       } else {
         this.position++;
         this.hooks.render();

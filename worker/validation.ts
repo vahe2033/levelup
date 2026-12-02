@@ -23,7 +23,7 @@ export function taskSettings(value: unknown): TaskSettings {
     if (!languageLevels.includes(level)) throw new Problem();
     result[field] = level;
   }
-  if (source.books) result.books = str(source.books, 2000);
+  if (source.books) result.books = str(source.books, 12000);
   if (source.examDate) result.examDate = date(source.examDate);
   return result;
 }
@@ -35,8 +35,8 @@ export function bodyPlan(value: unknown): BodyPlan {
   if (source.goalWeight !== undefined) result.goalWeight = num(source.goalWeight, 1, 700);
   if (source.height !== undefined) result.height = num(source.height, 1, 300);
   if (source.measurements !== undefined) {
-    if (!Array.isArray(source.measurements) || source.measurements.length > 3) throw new Problem();
-    result.measurements = [...new Set(source.measurements.map(item => str(item, 30)))];
+    if (!Array.isArray(source.measurements) || source.measurements.length > 15) throw new Problem();
+    result.measurements = [...new Set(source.measurements.map(item => str(item, 60)))];
   }
   return result;
 }

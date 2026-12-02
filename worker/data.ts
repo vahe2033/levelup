@@ -298,21 +298,21 @@ function initialMoney(env: Env, uid: number, challenge: string, currency: string
     queries.push(statement(env, 'INSERT INTO recurring VALUES(?,?,?,?,?,?)', id(), uid, positive(setup.income), str(setup.incomeNote, 120), num(setup.monthday, 1, 31, true), today.slice(0, 7)));
   }
   if (setup.incomes !== undefined) {
-    if (!Array.isArray(setup.incomes) || setup.incomes.length > 20) throw new Problem();
+    if (!Array.isArray(setup.incomes) || setup.incomes.length > 50) throw new Problem();
     for (const item of setup.incomes) {
       const source = object(item);
       queries.push(statement(env, 'INSERT INTO recurring VALUES(?,?,?,?,?,?)', id(), uid, positive(source.amount), str(source.note, 120), num(source.monthday, 1, 31, true), today.slice(0, 7)));
     }
   }
   if (setup.budgets !== undefined) {
-    if (!Array.isArray(setup.budgets) || setup.budgets.length > 20) throw new Problem();
+    if (!Array.isArray(setup.budgets) || setup.budgets.length > 50) throw new Problem();
     for (const item of setup.budgets) {
       const budget = object(item);
       queries.push(statement(env, 'INSERT INTO budgets VALUES(?,?,?,?) ON CONFLICT(user_id,name) DO UPDATE SET amount=excluded.amount', id(), uid, str(budget.name, 80), positive(budget.amount)));
     }
   }
   const goals = setup.goals !== undefined ? setup.goals : setup.goal ? [setup.goal] : [];
-  if (!Array.isArray(goals) || goals.length > 10) throw new Problem();
+  if (!Array.isArray(goals) || goals.length > 30) throw new Problem();
   for (const item of goals) {
     const goal = object(item);
     queries.push(statement(env, 'INSERT INTO goals VALUES(?,?,?,?,?,?,?)', id(), uid, challenge, str(goal.label, 100), positive(goal.target), 0, date(goal.deadline)));
@@ -328,6 +328,19 @@ function initialMoney(env: Env, uid: number, challenge: string, currency: string
   }
   return queries;
 }
+/** Currency changes relabel amounts; only the minor-unit scale (e.g. USD cents vs AMD) needs adjusting. */
+function rescaleMoney(env: Env, uid: number, from: string, to: string) {
+  const factor = currencyScale(to) / currencyScale(from);
+  if (from === to || factor === 1) return [];
+  const statements = [];
+  for (const [table, column] of [['transactions', 'amount'], ['budgets', 'amount'], ['recurring', 'amount'], ['goals', 'target'], ['goals', 'saved']]) {
+    const rounding = column === 'saved' ? 'round(' + column + ' * ?,0)' : 'max(1,round(' + column + ' * ?,0))';
+    statements.push(statement(env, `UPDATE ${table} SET ${column}=${rounding} WHERE user_id=?`, factor, uid));
+  }
+  statements.push(statement(env, 'UPDATE tasks SET habit_cost=round(habit_cost * ?,0) WHERE challenge_id IN (SELECT id FROM challenges WHERE user_id=?)', factor, uid));
+  statements.push(statement(env, 'UPDATE users SET balance=round(balance * ?,0) WHERE id=?', factor, uid));
+  return statements;
+}
 export async function mutation(env: Env, u: User, today: string, path: string, x: Record<string, unknown>) {
   const uid = u.id;
   const c = await current(env, uid);
@@ -340,17 +353,8 @@ export async function mutation(env: Env, u: User, today: string, path: string, x
       throw new Problem();
     }
     const currency = choice(x.currency, currencies);
-    const old = currencyScale(u.currency),
-      scale = currencyScale(currency);
-    const statements = [];
-    if (currency !== u.currency && old !== scale) {
-      for (const [table, column] of [['transactions', 'amount'], ['budgets', 'amount'], ['recurring', 'amount'], ['goals', 'target'], ['goals', 'saved']]) {
-        const rounding = column === 'saved' ? 'round(' + column + ' * ?,0)' : 'max(1,round(' + column + ' * ?,0))';
-        statements.push(statement(env, `UPDATE ${table} SET ${column}=${rounding} WHERE user_id=?`, scale / old, uid));
-      }
-      statements.push(statement(env, 'UPDATE tasks SET habit_cost=round(habit_cost * ?,0) WHERE challenge_id IN (SELECT id FROM challenges WHERE user_id=?)', scale / old, uid));
-    }
-    statements.push(statement(env, 'UPDATE users SET language=?,timezone=?,timezone_set=1,currency=?,reminders=?,evening=?,balance=round(balance*?,0),morning=?,morning_time=?,private_bot=? WHERE id=?', choice(x.language, ['en', 'ru', 'hy']), timezone, currency, toggle(x.reminders), toggle(x.evening), scale / old, x.morning === undefined ? u.morning ?? 1 : toggle(x.morning), x.morning_time === undefined ? u.morning_time ?? '08:00' : reminderTime(x.morning_time), x.private_bot === undefined ? u.private_bot ?? 0 : toggle(x.private_bot), uid));
+    const statements = rescaleMoney(env, uid, u.currency, currency);
+    statements.push(statement(env, 'UPDATE users SET language=?,timezone=?,timezone_set=1,currency=?,reminders=?,evening=?,morning=?,morning_time=?,private_bot=? WHERE id=?', choice(x.language, ['en', 'ru', 'hy']), timezone, currency, toggle(x.reminders), toggle(x.evening), x.morning === undefined ? u.morning ?? 1 : toggle(x.morning), x.morning_time === undefined ? u.morning_time ?? '08:00' : reminderTime(x.morning_time), x.private_bot === undefined ? u.private_bot ?? 0 : toggle(x.private_bot), uid));
     await env.DB.batch(statements);
     return;
   }
@@ -361,9 +365,8 @@ export async function mutation(env: Env, u: User, today: string, path: string, x
     if (end < today || end > '2100-12-31' || c && today <= c.end && x.restart !== true) throw new Problem(409);
     const enabled = sectionList(x.sections),
       challenge = id();
-    if (!Array.isArray(x.tasks) || x.tasks.length > 80) throw new Problem();
+    if (!Array.isArray(x.tasks) || x.tasks.length > 150) throw new Problem();
     const currency = choice(x.currency ?? u.currency, currencies);
-    if (currency !== u.currency && c) throw new Problem();
     const tasks = x.tasks.map(input => ({
       task: taskData(input, enabled, currency),
       key: id()
@@ -371,7 +374,7 @@ export async function mutation(env: Env, u: User, today: string, path: string, x
     const config = object(x.setup ?? {});
     const plan = enabled.includes('body') ? bodyPlan(config.body) : {};
     const wallet = enabled.includes('money') ? initialMoney(env, uid, challenge, currency, today, config.money) : [];
-    await env.DB.batch([statement(env, 'UPDATE challenges SET closed=min(end,?) WHERE user_id=? AND id=? AND closed IS NULL', today, uid, c?.id ?? ''), statement(env, 'UPDATE users SET language=?,currency=?,evening=?,morning=?,morning_time=? WHERE id=?', choice(x.language, ['en', 'ru', 'hy']), currency, config.evening === undefined ? u.evening : toggle(config.evening), config.morning === undefined ? u.morning ?? 1 : toggle(config.morning), reminderTime(config.morningTime ?? u.morning_time ?? '08:00'), uid), statement(env, 'INSERT INTO challenges(id,user_id,start,end,days,sections,body_plan) VALUES(?,?,?,?,?,?,?)', challenge, uid, start, end, days, JSON.stringify(enabled), JSON.stringify(plan)), ...enabled.map(s => statement(env, 'INSERT INTO section_periods VALUES(?,?,?,NULL)', challenge, s, start)), ...insertPlanTasks(env, challenge, start, tasks), ...wallet]);
+    await env.DB.batch([...rescaleMoney(env, uid, u.currency, currency), statement(env, 'UPDATE challenges SET closed=min(end,?) WHERE user_id=? AND id=? AND closed IS NULL', today, uid, c?.id ?? ''), statement(env, 'UPDATE users SET language=?,currency=?,evening=?,morning=?,morning_time=? WHERE id=?', choice(x.language, ['en', 'ru', 'hy']), currency, config.evening === undefined ? u.evening : toggle(config.evening), config.morning === undefined ? u.morning ?? 1 : toggle(config.morning), reminderTime(config.morningTime ?? u.morning_time ?? '08:00'), uid), statement(env, 'INSERT INTO challenges(id,user_id,start,end,days,sections,body_plan) VALUES(?,?,?,?,?,?,?)', challenge, uid, start, end, days, JSON.stringify(enabled), JSON.stringify(plan)), ...enabled.map(s => statement(env, 'INSERT INTO section_periods VALUES(?,?,?,NULL)', challenge, s, start)), ...insertPlanTasks(env, challenge, start, tasks), ...wallet]);
     return;
   }
   if (path === 'log' || path === 'relapse' || path === 'urge') {
@@ -389,11 +392,11 @@ export async function mutation(env: Env, u: User, today: string, path: string, x
         WHERE t.challenge_id=? AND t.section=? AND l.day=?) THEN ? ELSE ? END WHERE challenge_id=? AND section=? AND end IS NULL`, c.id, s, added, addDay(added, 1), added, c.id, s)), ...enabled.filter(s => !c.sections.includes(s)).flatMap(s => [statement(env, 'UPDATE section_periods SET end=NULL WHERE challenge_id=? AND section=? AND end>=?', c.id, s, added), statement(env, `INSERT INTO section_periods SELECT ?,?,?,NULL WHERE NOT EXISTS
           (SELECT 1 FROM section_periods WHERE challenge_id=? AND section=? AND end IS NULL)`, c.id, s, added, c.id, s)])];
     if (area) {
-      if (!Array.isArray(x.tasks) || x.tasks.length > 30) throw new Problem();
+      if (!Array.isArray(x.tasks) || x.tasks.length > 150) throw new Problem();
       const count = await one<{
         n: number;
       }>(env, 'SELECT count(*) n FROM tasks WHERE challenge_id=? AND removed IS NULL', c.id);
-      if ((count?.n ?? 0) + x.tasks.length > 80) throw new Problem(409);
+      if ((count?.n ?? 0) + x.tasks.length > 150) throw new Problem(409);
       const additions = x.tasks.map(input => ({
         task: taskData(input, [area], u.currency),
         key: id()
@@ -416,7 +419,7 @@ export async function mutation(env: Env, u: User, today: string, path: string, x
     const count = await one<{
       n: number;
     }>(env, 'SELECT count(*) n FROM tasks WHERE challenge_id=?', c.id);
-    if (!old && count && count.n >= 80) throw new Problem(409);
+    if (!old && count && count.n >= 600) throw new Problem(409);
     const steps = [];
     if (old) steps.push(statement(env, 'UPDATE tasks SET removed=? WHERE id=?', added, old.id));
     if (task) {
@@ -463,7 +466,14 @@ export async function mutation(env: Env, u: User, today: string, path: string, x
   }
   if (path === 'milestone') {
     if (!c.sections.includes('learn')) throw new Problem(403);
-    if (x.id && x.remove === true) {
+    if (x.id && x.label !== undefined) {
+      const deadline = x.deadline ? date(x.deadline) : null;
+      await env.DB.batch([
+        statement(env, 'UPDATE milestones SET label=? WHERE id=? AND challenge_id=?', str(x.label, 160), key(), c.id),
+        statement(env, `INSERT INTO milestone_details SELECT id,NULL,? FROM milestones WHERE id=? AND challenge_id=?
+          ON CONFLICT(milestone_id) DO UPDATE SET deadline=excluded.deadline`, deadline, key(), c.id)
+      ]);
+    } else if (x.id && x.remove === true) {
       await env.DB.batch([
         statement(env, 'DELETE FROM milestone_details WHERE milestone_id IN (SELECT id FROM milestones WHERE id=? AND challenge_id=?)', key(), c.id),
         statement(env, 'DELETE FROM milestones WHERE id=? AND challenge_id=?', key(), c.id)

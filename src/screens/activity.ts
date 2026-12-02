@@ -113,7 +113,10 @@ export function taskDetail(ctx: Context, data: Detail, group: string, readonly =
       n: pretty(hours)
     })), task.preset === 'languageTask' ? text(tr('words') + ' · ' + logs.reduce((sum, log) => sum + (log.words ?? 0), 0)) : null, task.settings?.currentLevel ? text(task.settings.currentLevel + ' → ' + task.settings.targetLevel) : null, ...(task.settings?.books ?? '').split('\n').filter(Boolean).map(book => text('📖 ' + book)), task.settings?.examDate ? text(tr('examDate') + ' · ' + task.settings.examDate) : null, ...milestones.map(item => {
       const line = (item.achieved ? '✓ ' : '○ ') + item.label + (item.deadline ? ' · ' + item.deadline : '') + (item.achieved ? ' · ' + item.achieved : '');
-      return readonly ? text(line) : el('div', 'list-row', button(line, () => change('milestone', {
+      if (readonly) return text(line);
+      const editLabel = input('text', item.label, { maxLength: 160, required: true });
+      const editDeadline = input('date', item.deadline ?? '');
+      return el('div', 'stack', el('div', 'list-row', button(line, () => change('milestone', {
         id: item.id,
         achieved: !item.achieved
       }), 'row'), iconButton('✕', tr('remove'), () => {
@@ -121,7 +124,11 @@ export function taskDetail(ctx: Context, data: Detail, group: string, readonly =
           id: item.id,
           remove: true
         });
-      }, 'danger'));
+      }, 'danger')), details('✏️ ' + tr('edit'), form(tr('save'), () => change('milestone', {
+        id: item.id,
+        label: editLabel.value,
+        deadline: editDeadline.value
+      }), field(tr('milestone'), editLabel), field(tr('deadline'), editDeadline))));
     }), readonly ? null : details('➕ ' + tr('add'), form(tr('save'), () => change('milestone', {
       task_group: group,
       label: name.value,

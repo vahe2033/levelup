@@ -176,6 +176,18 @@ input[type=date],input[type=time] {
 input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value {
   text-align: start;
 }
+input.invalid,select.invalid,textarea.invalid {
+  border: 1.5px solid var(--danger) !important;
+  background: color-mix(in srgb, var(--danger) 9%, var(--bg)) !important;
+}
+.field-error {
+  color: var(--danger);
+  font-size: 13px;
+}
+.problem {
+  border: 1.5px solid var(--danger);
+  color: var(--danger);
+}
 .list-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -51,13 +51,31 @@ export function form(label: string, run: () => void, ...nodes: HTMLElement[]) {
   const submit = el('button', 'primary', label);
   submit.type = 'submit';
   const f = el('form', 'stack', ...nodes, submit);
+  let scrolled = false;
   f.addEventListener('invalid', event => {
-    let parent = (event.target as HTMLElement).parentElement;
+    const control = event.target as HTMLInputElement;
+    let parent = control.parentElement;
     while (parent && parent !== f) {
       if (parent.tagName === 'DETAILS') (parent as HTMLDetailsElement).open = true;
       parent = parent.parentElement;
     }
+    control.classList.add('invalid');
+    const holder = control.closest('.field') ?? control.parentElement;
+    if (holder && !holder.querySelector(':scope > .field-error')) holder.append(el('small', 'field-error', control.validationMessage));
+    if (!scrolled) {
+      scrolled = true;
+      control.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      setTimeout(() => (scrolled = false), 300);
+    }
   }, true);
+  const clear = (event: Event) => {
+    const control = event.target as HTMLInputElement;
+    if (!control.classList?.contains('invalid') || !control.checkValidity?.()) return;
+    control.classList.remove('invalid');
+    (control.closest('.field') ?? control.parentElement)?.querySelector(':scope > .field-error')?.remove();
+  };
+  f.addEventListener('input', clear, true);
+  f.addEventListener('change', clear, true);
   f.onsubmit = event => {
     event.preventDefault();
     run();
