@@ -20,11 +20,11 @@ jobs:
     env:
       VITE_API_URL: ${{ vars.VITE_API_URL }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - run: test -n "$VITE_API_URL"
       - run: |
           if [ -f package-lock.json ]; then
@@ -33,8 +33,9 @@ jobs:
             npm install
           fi
       - run: npm run typecheck:worker
+      - run: npm test
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
   deploy:
@@ -46,4 +47,4 @@ jobs:
     steps:
       - name: Deploy
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

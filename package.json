@@ -7,12 +7,28 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.frontend.json && vite build",
     "typecheck:worker": "tsc -p tsconfig.worker.json",
-    "worker": "wrangler dev"
+    "worker": "wrangler dev",
+    "test": "node tests/run.mjs",
+    "lint": "tsc -p tsconfig.frontend.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.tests.json",
+    "check": "npm run lint && npm test && npm run build && npm run typecheck:worker",
+    "format": "prettier --write \"src/**/*.{ts,css}\" \"shared/**/*.ts\" \"worker/**/*.ts\" \"tests/**/*.{ts,mjs}\""
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261129.1",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
     "wrangler": "^4.20.0"
+  },
+  "peerDependencies": {
+    "prettier": "^3.6.0",
+    "vitest": "^3.2.0"
+  },
+  "peerDependenciesMeta": {
+    "prettier": {
+      "optional": true
+    },
+    "vitest": {
+      "optional": true
+    }
   }
 }
